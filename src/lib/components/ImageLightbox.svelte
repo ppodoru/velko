@@ -22,7 +22,10 @@
   let panX = $state(0);
   let panY = $state(0);
   let dragging = $state(false);
+  let animateTransform = $state(false);
   let dragMoved = false;
+  let pointerCaptured = false;
+  let pointerDownOnBackdrop = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let panStartX = 0;
@@ -34,6 +37,7 @@
     panX = 0;
     panY = 0;
     dragging = false;
+    animateTransform = false;
   });
 
   function clampZoom(next: number): number {
@@ -41,12 +45,14 @@
   }
 
   function resetView() {
+    animateTransform = true;
     zoom = 1;
     panX = 0;
     panY = 0;
   }
 
   function stepZoom(factor: number) {
+    animateTransform = true;
     const next = clampZoom(zoom * factor);
     if (next === 1) {
       resetView();
@@ -57,6 +63,7 @@
 
   function handleWheel(e: WheelEvent) {
     e.preventDefault();
+    animateTransform = false;
     const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
     const prev = zoom;
     const next = clampZoom(prev * factor);
@@ -73,20 +80,33 @@
 
   function handlePointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    animateTransform = false;
     dragging = true;
     dragMoved = false;
+    pointerCaptured = false;
+    pointerDownOnBackdrop = e.target === e.currentTarget;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     panStartX = panX;
     panStartY = panY;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
   function handlePointerMove(e: PointerEvent) {
     if (!dragging) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
-    if (Math.hypot(dx, dy) > 4) dragMoved = true;
+    if (!dragMoved && Math.hypot(dx, dy) > 4) {
+      dragMoved = true;
+      if (!pointerCaptured) {
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          pointerCaptured = true;
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!dragMoved) return;
     panX = panStartX + dx;
     panY = panStartY + dy;
   }
@@ -94,10 +114,13 @@
   function handlePointerUp(e: PointerEvent) {
     if (!dragging) return;
     dragging = false;
-    try {
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
+    if (pointerCaptured) {
+      pointerCaptured = false;
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -191,15 +214,18 @@
       onpointerdown={handlePointerDown}
       onpointermove={handlePointerMove}
       onpointerup={handlePointerUp}
+      onpointercancel={handlePointerUp}
       onclick={(e) => {
         if (dragMoved) {
           dragMoved = false;
           return;
         }
-        if (e.target === e.currentTarget) onClose();
+        if (pointerDownOnBackdrop && e.target === e.currentTarget) onClose();
       }}
-      ondblclick={() => {
+      ondblclick={(e) => {
+        if (e.target === e.currentTarget) return;
         if (zoom === 1 && panX === 0 && panY === 0) {
+          animateTransform = true;
           zoom = 2;
         } else {
           resetView();
@@ -211,7 +237,9 @@
         {alt}
         draggable="false"
         style="transform: translate3d({panX}px, {panY}px, 0) scale({zoom}); transform-origin: center center;"
-        class="max-w-[90vw] max-h-[84vh] object-contain rounded-lg shadow-2xl transition-transform duration-75 will-change-transform bg-slate-900/40"
+        class="max-w-[90vw] max-h-[84vh] object-contain rounded-lg shadow-2xl will-change-transform bg-slate-900/40 {animateTransform && !dragging
+          ? 'transition-transform duration-150 ease-out'
+          : 'transition-none'}"
       />
     </div>
 
