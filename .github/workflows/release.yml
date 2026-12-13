@@ -1,0 +1,77 @@
+name: Build and Release Velko (Windows Installer)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Electron binary
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "node_modules\electron\dist\electron.exe")) {
+            node node_modules/electron/install.js
+          }
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Build Windows NSIS Installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run pack:installer
+
+      - name: Create Stable Download Alias
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "release\Velko-Setup-v*.exe" | Select-Object -First 1
+          if ($setup) {
+            Copy-Item $setup.FullName "release\Velko-Setup.exe" -Force
+          }
+
+      - name: Extract Release Notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $changelog = Get-Content -Path "CHANGELOG.md" -Raw -Encoding UTF8
+          $pattern = "(?ms)^##\s+$([regex]::Escape($tag))\s*\r?\n(.*?)(?=^##\s+v|\z)"
+          $match = [regex]::Match($changelog, $pattern)
+          $section = if ($match.Success) { $match.Groups[1].Value.Trim() } else { "이번 릴리즈의 변경 사항은 아래 커밋 내역을 참고하세요." }
+          $footer = @"
+
+          ---
+
+          ### 설치 및 업데이트
+          - 처음 설치하는 경우 아래 **`Velko-Setup-$tag.exe`** 를 내려받아 실행하세요.
+          - 기존 Velko 사용자는 앱 상단 업데이트 배너 또는 **설정 → Velko 설정 → 업데이트 확인**으로 자동 업데이트할 수 있습니다.
+          - 대화 기록과 설정은 `%APPDATA%\Velko\data` 에 안전하게 보관되어 업데이트 시에도 그대로 유지됩니다.
+          "@
+          ($section + "`n" + $footer) | Set-Content -Path "release-notes.md" -Encoding UTF8
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-notes.md
+          files: |
+            release/*.exe
