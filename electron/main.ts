@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, protocol, screen, shell, Tray } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -242,6 +242,111 @@ function schedulePersistWindowBounds(): void {
   }, 300);
 }
 
+function isSafeHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+function openExternalSafe(url: string): void {
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
+    void shell.openExternal(url);
+  }
+}
+
+function openInAppBrowser(url: string): void {
+  if (!isSafeHttpUrl(url)) {
+    openExternalSafe(url);
+    return;
+  }
+
+  const popup = new BrowserWindow({
+    width: 1120,
+    height: 780,
+    minWidth: 640,
+    minHeight: 480,
+    title: url,
+    backgroundColor: '#0f172a',
+    icon: loadAppIcon(false),
+    autoHideMenuBar: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: '← 뒤로',
+      click: () => {
+        if (popup.webContents.navigationHistory.canGoBack()) {
+          popup.webContents.navigationHistory.goBack();
+        }
+      }
+    },
+    {
+      label: '→ 앞으로',
+      click: () => {
+        if (popup.webContents.navigationHistory.canGoForward()) {
+          popup.webContents.navigationHistory.goForward();
+        }
+      }
+    },
+    {
+      label: '↻ 새로고침',
+      click: () => popup.webContents.reload()
+    },
+    {
+      label: '🌐 외부 브라우저로 열기',
+      click: () => {
+        const current = popup.webContents.getURL() || url;
+        openExternalSafe(current);
+      }
+    },
+    {
+      label: '📋 주소 복사',
+      click: () => {
+        const current = popup.webContents.getURL() || url;
+        if (current) clipboard.writeText(current);
+      }
+    }
+  ]);
+  popup.setMenu(menu);
+
+  popup.webContents.setWindowOpenHandler(({ url: childUrl }) => {
+    if (isSafeHttpUrl(childUrl)) {
+      openInAppBrowser(childUrl);
+    } else {
+      openExternalSafe(childUrl);
+    }
+    return { action: 'deny' };
+  });
+
+  popup.webContents.on('context-menu', (_event, params) => {
+    if (!params.linkURL || !isSafeHttpUrl(params.linkURL)) return;
+    const linkUrl = params.linkURL;
+    const items: Electron.MenuItemConstructorOptions[] = [
+      { label: '외부 브라우저로 열기', click: () => openExternalSafe(linkUrl) },
+      { label: '새 내장 창으로 열기', click: () => openInAppBrowser(linkUrl) },
+      { label: '링크 주소 복사', click: () => clipboard.writeText(linkUrl) }
+    ];
+    if (params.selectionText?.trim()) {
+      items.push({ type: 'separator' }, { label: '복사', role: 'copy' });
+    }
+    Menu.buildFromTemplate(items).popup({ window: popup });
+  });
+
+  void popup.loadURL(url);
+}
+
+function openUrlByConfig(url: string): void {
+  const mode = db.getConfig().linkOpenMode ?? 'external';
+  if (mode === 'in-app' && isSafeHttpUrl(url)) {
+    openInAppBrowser(url);
+  } else {
+    openExternalSafe(url);
+  }
+}
+
 function createWindow(): void {
   const initialBounds = resolveInitialWindowBounds();
   lastIsMaximized = initialBounds.isMaximized;
@@ -326,6 +431,41 @@ function createWindow(): void {
       windowBoundsSaveTimer = null;
     }
     mainWindow = null;
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    openUrlByConfig(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    const isAppUrl = devUrl ? url.startsWith(devUrl) : url.startsWith('file://');
+    if (!isAppUrl && (isSafeHttpUrl(url) || /^mailto:/i.test(url))) {
+      event.preventDefault();
+      openUrlByConfig(url);
+    }
+  });
+
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    if (!params.linkURL) return;
+    const linkUrl = params.linkURL;
+    if (isSafeHttpUrl(linkUrl)) {
+      const items: Electron.MenuItemConstructorOptions[] = [
+        { label: '외부 브라우저로 열기', click: () => openExternalSafe(linkUrl) },
+        { label: '내장 창으로 열기', click: () => openInAppBrowser(linkUrl) },
+        { label: '링크 주소 복사', click: () => clipboard.writeText(linkUrl) }
+      ];
+      if (params.selectionText?.trim()) {
+        items.push({ type: 'separator' }, { label: '복사', role: 'copy' });
+      }
+      Menu.buildFromTemplate(items).popup({ window: mainWindow ?? undefined });
+    } else if (/^mailto:/i.test(linkUrl)) {
+      Menu.buildFromTemplate([
+        { label: '메일 앱으로 열기', click: () => openExternalSafe(linkUrl) },
+        { label: '주소 복사', click: () => clipboard.writeText(linkUrl.replace(/^mailto:/i, '')) }
+      ]).popup({ window: mainWindow ?? undefined });
+    }
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -502,9 +642,10 @@ function registerIpcHandlers(): void {
     }
   });
   ipcMain.handle('shell:openExternal', (_e, url: string) => {
-    if (/^https?:\/\//i.test(url)) {
-      void shell.openExternal(url);
-    }
+    openExternalSafe(url);
+  });
+  ipcMain.handle('shell:openInAppBrowser', (_e, url: string) => {
+    openInAppBrowser(url);
   });
   ipcMain.handle('window:setTitleBarTheme', (_e, resolved: 'dark' | 'light') => {
     if (!mainWindow || mainWindow.isDestroyed()) return;

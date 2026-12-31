@@ -7,6 +7,7 @@
     AppConfig,
     CodexEnvironmentStatus,
     CronConfig,
+    LinkOpenMode,
     ReasoningEffort,
     Session,
     UpdateCheckResult
@@ -86,11 +87,17 @@
   let gSysPromptText = $state(config.systemPromptText ?? '');
   let gEnableTools = $state(config.enableVelkoTools ?? true);
   let gAutoUpdateCli = $state(config.autoUpdateCli ?? true);
+  let gLinkOpenMode = $state<LinkOpenMode>(config.linkOpenMode ?? 'external');
   let themePref = $state<ThemePreference>(loadThemePreference());
 
   function selectTheme(next: ThemePreference) {
     themePref = next;
     applyTheme(next, true);
+  }
+
+  async function selectLinkOpenMode(next: LinkOpenMode) {
+    gLinkOpenMode = next;
+    await onUpdateConfig({ linkOpenMode: next });
   }
   let defaultSysPrompt = $state('');
   let subcmdOut = $state('');
@@ -183,7 +190,8 @@
       defaultMode: gDefaultMode,
       enableSystemPrompt: gEnableSysPrompt,
       systemPromptText: gSysPromptText,
-      enableVelkoTools: gEnableTools
+      enableVelkoTools: gEnableTools,
+      linkOpenMode: gLinkOpenMode
     });
     onClose();
   }
@@ -520,6 +528,27 @@
                   ? 'bg-indigo-600 text-white font-medium'
                   : 'text-slate-400 hover:text-slate-200'}"
                 onclick={() => selectTheme(val as ThemePreference)}
+              >
+                {label}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- 링크 열기 기본 방식 -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-slate-200">링크 열기 기본 방식</div>
+            <div class="text-[11px] text-slate-500">Shift + 클릭으로 반대 방식 열기 · 우클릭으로 선택 및 주소 복사</div>
+          </div>
+          <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 shrink-0">
+            {#each [['external', '🌐 외부 브라우저'], ['in-app', '🪟 내장 창']] as [val, label]}
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-md text-xs transition cursor-pointer {gLinkOpenMode === val
+                  ? 'bg-indigo-600 text-white font-medium'
+                  : 'text-slate-400 hover:text-slate-200'}"
+                onclick={() => void selectLinkOpenMode(val as LinkOpenMode)}
               >
                 {label}
               </button>

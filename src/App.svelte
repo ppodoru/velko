@@ -611,9 +611,32 @@
     }
   }
 
+  function handleGlobalLinkClick(e: MouseEvent) {
+    if (e.defaultPrevented || e.button !== 0) return;
+    const anchor = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
+    if (!anchor || anchor.classList.contains('velko-file-link')) return;
+    const href = anchor.getAttribute('href')?.trim() || '';
+    if (!/^https?:\/\//i.test(href) && !/^mailto:/i.test(href)) return;
+
+    e.preventDefault();
+    if (/^mailto:/i.test(href)) {
+      void window.velko.openExternal(href);
+      return;
+    }
+
+    const defaultMode = config?.linkOpenMode ?? 'external';
+    const openInApp = e.shiftKey ? defaultMode === 'external' : defaultMode === 'in-app';
+    if (openInApp) {
+      void window.velko.openInAppBrowser(href);
+    } else {
+      void window.velko.openExternal(href);
+    }
+  }
+
   onMount(() => {
     const unsub = window.velko.onEvent(handleStreamEvent);
     window.addEventListener('keydown', handleGlobalKeydown);
+    window.addEventListener('click', handleGlobalLinkClick);
 
     let updateCheckInterval: ReturnType<typeof setInterval> | null = null;
     const runUpdateCheck = () => {
@@ -643,6 +666,7 @@
     return () => {
       unsub();
       window.removeEventListener('keydown', handleGlobalKeydown);
+      window.removeEventListener('click', handleGlobalLinkClick);
       if (updateCheckInterval) clearInterval(updateCheckInterval);
     };
   });

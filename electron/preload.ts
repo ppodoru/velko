@@ -112,6 +112,7 @@ export interface VelkoApi {
   pickExecutable: () => Promise<string | null>;
   openInExplorer: (targetPath: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
+  openInAppBrowser: (url: string) => Promise<void>;
   setTitleBarTheme: (resolved: 'dark' | 'light') => Promise<void>;
 
   // Stream Events
@@ -188,6 +189,7 @@ const api: VelkoApi = {
   pickExecutable: () => ipcRenderer.invoke('dialog:pickExecutable'),
   openInExplorer: (targetPath) => ipcRenderer.invoke('shell:openInExplorer', targetPath),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  openInAppBrowser: (url) => ipcRenderer.invoke('shell:openInAppBrowser', url),
   setTitleBarTheme: (resolved) => ipcRenderer.invoke('window:setTitleBarTheme', resolved),
 
   onEvent: (listener) => {

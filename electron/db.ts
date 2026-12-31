@@ -27,6 +27,7 @@ const DEFAULT_CONFIG: AppConfig = {
   defaultMode: 'auto',
   defaultEffort: null,
   theme: 'dark',
+  linkOpenMode: 'external',
   minimizeToTray: false,
   notifyOnComplete: true,
   onboardingCompleted: false,

@@ -3,6 +3,7 @@ export type AgentMode = 'auto' | 'accept-edits' | 'plan';
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type SessionRunState = 'idle' | 'spawning' | 'running' | 'stopping';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type LinkOpenMode = 'external' | 'in-app';
 
 export interface AgyEnvironmentStatus {
   installed: boolean;
@@ -197,6 +198,7 @@ export interface AppConfig {
   defaultMode: AgentMode;
   defaultEffort: ReasoningEffort | null;
   theme: ThemeMode;
+  linkOpenMode: LinkOpenMode;
   minimizeToTray: boolean;
   notifyOnComplete: boolean;
   onboardingCompleted: boolean;
