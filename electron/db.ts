@@ -382,6 +382,24 @@ export class AppDatabase {
     return row ? this.mapSession(row) : null;
   }
 
+  private getLastCreatedSessionCwd(): string | null {
+    const rows = this.queryAll<{ cwd: string }>(
+      'SELECT cwd FROM sessions WHERE trashed_at IS NULL ORDER BY created_at DESC, seq DESC LIMIT 5'
+    );
+    for (const row of rows) {
+      const dir = (row.cwd || '').trim();
+      if (!dir) continue;
+      try {
+        if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+          return dir;
+        }
+      } catch {
+        // ignore invalid/inaccessible path
+      }
+    }
+    return null;
+  }
+
   createSession(input?: {
     agent?: AgentType;
     title?: string;
@@ -398,7 +416,7 @@ export class AppDatabase {
     const agent: AgentType = input?.agent || config.defaultAgent || 'antigravity';
     const title = input?.title?.trim() || `새 대화 #${seq}`;
     const titleAuto = input?.title?.trim() ? 0 : 1;
-    const cwd = input?.cwd || config.defaultCwd || getDefaultWorkspaceDir();
+    const cwd = input?.cwd || this.getLastCreatedSessionCwd() || config.defaultCwd || getDefaultWorkspaceDir();
     const model = input?.model !== undefined ? input.model : agent === 'antigravity' ? config.defaultModel : null;
     const effort = input?.effort !== undefined ? input.effort : config.defaultEffort;
     const mode = input?.mode || config.defaultMode || 'auto';
