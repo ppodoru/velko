@@ -1,6 +1,6 @@
 {
   "name": "velko",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "type": "module",
   "description": "로컬 AI 에이전트 Windows 데스크톱 워크스페이스 (Antigravity · Codex CLI 지원)",
   "main": "dist-electron/main.cjs",

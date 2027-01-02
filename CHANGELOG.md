@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.6
+
+### 버그 수정
+- **Windows 알림 센터 히스토리 자동 제거**: 토스트 팝업이 사라진 뒤 Windows 알림 센터(Action Center)에 남아 있던 알림이 Electron `notification.close()`만으로 지워지지 않던 문제를 수정했습니다. Windows WinRT `ToastNotificationManager.History`를 연동해 세션을 읽거나 포커스하거나 새 알림으로 교체할 때 해당 세션의 알림 센터 기록까지 확실히 제거합니다.
+
 ## v0.1.5
 
 ### 개선 및 버그 수정
