@@ -20,7 +20,7 @@ import type {
 } from '../shared/types';
 import type { AppDatabase } from './db';
 import { findCodexExecutable, getDefaultWorkspaceDir, spawnHidden } from './paths';
-import { buildEffectiveSystemPrompt } from './velkoTools';
+import { buildCronCommandPrompt, buildEffectiveSystemPrompt } from './velkoTools';
 
 interface ActiveCodexRun {
   proc: ChildProcess;
@@ -562,10 +562,14 @@ export class CodexEngine {
     });
     this.emit({ sessionId: session.id, type: 'message_added', data: assistantMsg });
 
-    const isNewCli = rawContent.trim() === '/new-cli';
+    const trimmedRaw = rawContent.trim();
+    const isNewCli = trimmedRaw === '/new-cli';
+    const cronMatch = trimmedRaw.match(/^\/cron(?:\s+([\s\S]*))?$/i);
     let finalPrompt = isNewCli
       ? '지금까지의 대화를 새로운 Codex 세션으로 넘기기 위한 인계 메모를 작성해 주세요. 도구 호출 없이 목표, 결정 사항, 현재 상태, 남은 작업, 주의점을 4,000자 이내로 정리해 주세요.'
-      : rawContent;
+      : cronMatch
+        ? buildCronCommandPrompt(this.db, session, (cronMatch[1] || '').trim())
+        : rawContent;
 
     if (attachments.length > 0) {
       const lines = attachments.map((a) => `- ${a.name} (${Math.round(a.size / 1024)} KB): ${a.path}`);

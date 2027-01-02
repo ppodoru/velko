@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import type { StreamEventPayload } from '../shared/types';
 import type { AppDatabase } from './db';
 import type { AgyEngine } from './agy';
 import type { CronScheduler } from './scheduler';
@@ -18,7 +19,8 @@ export class ToolBridgeServer {
   constructor(
     private db: AppDatabase,
     private engine: AgyEngine,
-    private scheduler: CronScheduler
+    private scheduler: CronScheduler,
+    private emit?: (payload: StreamEventPayload) => void
   ) {}
 
   async start(): Promise<{ port: number; scriptPath: string }> {
@@ -118,6 +120,31 @@ export class ToolBridgeServer {
         return;
       }
 
+      if (method === 'GET' && url === '/crons') {
+        const crons = this.db
+          .listSessions()
+          .filter((s) => !s.trashedAt)
+          .map((s) => {
+            const cron = this.db.getCron(s.id);
+            if (!cron) return null;
+            return {
+              seq: s.seq,
+              title: s.title,
+              enabled: cron.enabled,
+              expression: cron.expression,
+              notify: cron.notify,
+              skipIfBusy: cron.skipIfBusy,
+              nextRunAt: cron.nextRunAt ? new Date(cron.nextRunAt).toISOString() : null,
+              lastRunAt: cron.lastRunAt ? new Date(cron.lastRunAt).toISOString() : null,
+              lastError: cron.lastError,
+              promptPreview: cron.prompt.slice(0, 300)
+            };
+          })
+          .filter(Boolean);
+        this.sendJson(res, 200, { crons });
+        return;
+      }
+
       const cronMatch = url.match(/^\/sessions\/(\d+)\/cron$/);
       if (cronMatch) {
         const seq = Number.parseInt(cronMatch[1], 10);
@@ -135,28 +162,54 @@ export class ToolBridgeServer {
             expression?: string;
             prompt?: string;
             enabled?: boolean;
+            notify?: boolean;
+            skipIfBusy?: boolean;
           };
-          const expr = (body.expression || '').trim();
+          const existing = this.db.getCron(target.id);
+          const expr = (body.expression !== undefined ? body.expression : existing?.expression || '').trim();
+          const enabled =
+            body.enabled !== undefined
+              ? Boolean(body.enabled)
+              : existing
+                ? existing.enabled
+                : true;
+
+          if (!expr) {
+            this.sendJson(res, 400, {
+              error: '크론 표현식이 비어 있습니다. 최초 설정 시에는 -Expression "<5필드 크론>"을 지정해 주세요.'
+            });
+            return;
+          }
+
           const check = this.scheduler.validateExpression(expr);
           if (!check.valid) {
             this.sendJson(res, 400, { error: `잘못된 크론 표현식: ${check.error}` });
             return;
           }
-          const enabled = body.enabled !== false;
-          const existing = this.db.getCron(target.id);
+
           const saved = {
             sessionId: target.id,
             enabled,
             expression: expr,
-            prompt: body.prompt || existing?.prompt || '',
-            notify: existing?.notify ?? true,
-            skipIfBusy: existing?.skipIfBusy ?? true,
+            prompt: body.prompt !== undefined ? body.prompt : existing?.prompt || '',
+            notify: body.notify !== undefined ? Boolean(body.notify) : (existing?.notify ?? true),
+            skipIfBusy: body.skipIfBusy !== undefined ? Boolean(body.skipIfBusy) : (existing?.skipIfBusy ?? true),
             lastRunAt: existing?.lastRunAt ?? null,
             nextRunAt: enabled ? check.nextRunAt : null,
             lastError: null
           };
           this.db.upsertCron(saved);
-          this.sendJson(res, 200, { ok: true, cron: saved });
+
+          const refreshed = this.db.getSession(target.id);
+          if (refreshed && this.emit) {
+            this.emit({
+              sessionId: target.id,
+              type: 'session_updated',
+              data: { ...refreshed, runState: this.engine.getRunState(target.id) }
+            });
+          }
+
+          this.sendJson(res, 200, { ok: true, seq: target.seq, cron: saved });
           return;
         }
       }

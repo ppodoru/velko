@@ -19,7 +19,7 @@ import type {
 import type { AppDatabase } from './db';
 import type { CodexEngine } from './codex';
 import { findAgyExecutable, getDefaultWorkspaceDir, getPortablePaths, spawnHidden } from './paths';
-import { buildEffectiveSystemPrompt } from './velkoTools';
+import { buildCronCommandPrompt, buildEffectiveSystemPrompt } from './velkoTools';
 
 interface ActiveTurn {
   assistantMsgId: string;
@@ -585,6 +585,14 @@ export class AgyEngine {
         isNewCli: true,
         promptToSend:
           '지금까지의 대화를 새로운 CLI 세션으로 넘기기 위한 인계 메모를 작성해 주세요. 도구 호출 없이 텍스트만으로 목표, 결정된 사항, 현재 진행 상태, 남은 작업, 주의할 점을 4,000자 이내로 핵심만 정리해 주세요.'
+      };
+    }
+
+    const cronMatch = trimmed.match(/^\/cron(?:\s+([\s\S]*))?$/i);
+    if (cronMatch) {
+      return {
+        isNewCli: false,
+        promptToSend: buildCronCommandPrompt(this.db, session, (cronMatch[1] || '').trim())
       };
     }
 

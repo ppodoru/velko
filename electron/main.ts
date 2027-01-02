@@ -592,6 +592,14 @@ function registerIpcHandlers(): void {
       lastError: null
     };
     db.upsertCron(saved);
+    const refreshed = db.getSession(input.sessionId);
+    if (refreshed) {
+      broadcast({
+        sessionId: input.sessionId,
+        type: 'session_updated',
+        data: { ...refreshed, runState: engine.getRunState(input.sessionId) }
+      });
+    }
     return saved;
   });
   ipcMain.handle('cron:runNow', async (_e, sessionId: string) => {
@@ -689,7 +697,7 @@ if (!gotLock) {
     codexEngine = new CodexEngine(db, broadcast);
     engine.setCodexEngine(codexEngine);
     scheduler = new CronScheduler(db, engine);
-    toolBridge = new ToolBridgeServer(db, engine, scheduler);
+    toolBridge = new ToolBridgeServer(db, engine, scheduler, broadcast);
     updater = new PortableUpdater(broadcast);
     await toolBridge.start();
     engine.setToolEnvProvider((sid, seq) => toolBridge.getToolEnv(sid, seq));

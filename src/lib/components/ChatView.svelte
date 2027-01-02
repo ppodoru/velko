@@ -401,6 +401,7 @@
   });
 
   const SLASH_COMMANDS = [
+    { cmd: '/cron ', desc: '에이전트에게 예약 실행(Cron) 조회·설정·수정 요청' },
     { cmd: '/title', desc: '대화 내용으로 제목 자동 생성 (또는 /title 새 제목)' },
     { cmd: '/new-cli', desc: '인계 메모 작성 후 새 CLI 세션으로 전환' },
     { cmd: '/import #', desc: '다른 세션(#N)의 최근 대화를 참고 맥락으로 가져오기' },
@@ -1653,6 +1654,7 @@
         <div class="flex flex-wrap justify-center gap-1.5 text-[11px]">
           <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">@파일명</span>
           <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">#세션</span>
+          <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">/cron</span>
           <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">/new-cli</span>
           <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">/import #N</span>
           <span class="px-2 py-1 rounded bg-slate-800/80 text-slate-300">/connect #N 질문</span>
