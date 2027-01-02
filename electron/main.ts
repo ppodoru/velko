@@ -9,6 +9,7 @@ import { CodexEngine } from './codex';
 import { CronScheduler } from './scheduler';
 import { ToolBridgeServer } from './toolBridge';
 import { PortableUpdater } from './updater';
+import { NotificationManager } from './notifications';
 import { DEFAULT_SYSTEM_PROMPT } from './velkoTools';
 import { getGitCommitDiff, getGitCommits, getGitStatus, getGitWorkingDiff, listDirectory, readFilePreview } from './fsGit';
 import { getPortablePaths } from './paths';
@@ -31,6 +32,7 @@ let codexEngine: CodexEngine;
 let scheduler: CronScheduler;
 let toolBridge: ToolBridgeServer;
 let updater: PortableUpdater;
+let notificationManager: NotificationManager;
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -412,6 +414,10 @@ function createWindow(): void {
     captureAndPersistWindowBounds(false);
   });
 
+  mainWindow.on('focus', () => {
+    notificationManager?.onWindowFocus();
+  });
+
   mainWindow.on('close', (event) => {
     captureAndPersistWindowBounds(true);
     if (!isQuitting) {
@@ -528,9 +534,16 @@ function registerIpcHandlers(): void {
     ) {
       engine.resetSessionWorker(id);
     }
+    if (patch && patch.unread === false) {
+      notificationManager?.dismissForSession(id);
+    }
     return s ? { ...s, runState: engine.getRunState(s.id) } : null;
   });
+  ipcMain.handle('session:setActive', (_e, sessionId: string | null) => {
+    notificationManager?.setActiveSession(sessionId);
+  });
   ipcMain.handle('session:permanentDelete', (_e, id: string) => {
+    notificationManager?.dismissForSession(id);
     engine.stopSession(id);
     const paths = getPortablePaths();
     const attDir = path.join(paths.attachmentsDir, id);
@@ -548,9 +561,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle('chat:cancelQueue', (_e, sessionId: string, queueId: string) =>
     engine.cancelQueuedPrompt(sessionId, queueId)
   );
-  ipcMain.handle('chat:send', (_e, sessionId: string, content: string, attachments: AttachmentMeta[]) =>
-    engine.sendMessage(sessionId, content, attachments)
-  );
+  ipcMain.handle('chat:send', (_e, sessionId: string, content: string, attachments: AttachmentMeta[]) => {
+    notificationManager?.dismissForSession(sessionId);
+    return engine.sendMessage(sessionId, content, attachments);
+  });
   ipcMain.handle('chat:stop', (_e, sessionId: string) => engine.stopSession(sessionId));
 
   // Attachments
@@ -699,6 +713,17 @@ if (!gotLock) {
     scheduler = new CronScheduler(db, engine);
     toolBridge = new ToolBridgeServer(db, engine, scheduler, broadcast);
     updater = new PortableUpdater(broadcast);
+    notificationManager = new NotificationManager(
+      () => mainWindow,
+      (sessionId) => {
+        if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+        if (mainWindow?.isMinimized()) mainWindow.restore();
+        mainWindow?.show();
+        mainWindow?.focus();
+        broadcast({ sessionId, type: 'focus_session', data: { sessionId } });
+      }
+    );
+    engine.setNotifier((payload) => notificationManager.showForSession(payload));
     await toolBridge.start();
     engine.setToolEnvProvider((sid, seq) => toolBridge.getToolEnv(sid, seq));
     scheduler.start();
@@ -736,6 +761,7 @@ if (!gotLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     captureAndPersistWindowBounds(true);
+    notificationManager?.dismissAll();
     scheduler?.stop();
     toolBridge?.stop();
     engine?.stopAll();

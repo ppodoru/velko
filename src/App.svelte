@@ -330,9 +330,17 @@
       return;
     }
 
+    if (ev.type === 'focus_session') {
+      const targetId = (ev.data as { sessionId?: string })?.sessionId || ev.sessionId;
+      if (targetId && sessions.some((s) => s.id === targetId && !s.trashedAt)) {
+        void selectSession(targetId);
+      }
+      return;
+    }
+
     if (ev.type === 'session_updated') {
       const updated = ev.data as Session;
-      if (updated.id === activeSessionId && updated.unread) {
+      if (updated.id === activeSessionId && updated.unread && document.hasFocus()) {
         updated.unread = false;
         void window.velko.updateSession(updated.id, { unread: false });
       }
@@ -633,10 +641,25 @@
     }
   }
 
+  $effect(() => {
+    void window.velko.setActiveSession(activeSessionId);
+  });
+
+  function handleWindowFocus() {
+    if (!activeSessionId) return;
+    const current = sessions.find((s) => s.id === activeSessionId);
+    if (current?.unread) {
+      void window.velko.updateSession(current.id, { unread: false }).then((updated) => {
+        if (updated) patchSessionInList(updated);
+      });
+    }
+  }
+
   onMount(() => {
     const unsub = window.velko.onEvent(handleStreamEvent);
     window.addEventListener('keydown', handleGlobalKeydown);
     window.addEventListener('click', handleGlobalLinkClick);
+    window.addEventListener('focus', handleWindowFocus);
 
     let updateCheckInterval: ReturnType<typeof setInterval> | null = null;
     const runUpdateCheck = () => {
@@ -667,6 +690,7 @@
       unsub();
       window.removeEventListener('keydown', handleGlobalKeydown);
       window.removeEventListener('click', handleGlobalLinkClick);
+      window.removeEventListener('focus', handleWindowFocus);
       if (updateCheckInterval) clearInterval(updateCheckInterval);
     };
   });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { Notification } from 'electron';
+import type { SessionNotificationPayload } from './notifications';
 import type {
   AgyModelInfo,
   AgyUsageItem,
@@ -51,6 +51,7 @@ export class CodexEngine {
   private installProc: ChildProcess | null = null;
   private loginProc: ChildProcess | null = null;
   private toolEnvProvider: ((sessionId: string, sessionSeq: number) => Record<string, string>) | null = null;
+  private notifier: ((payload: SessionNotificationPayload) => void) | null = null;
 
   constructor(
     private db: AppDatabase,
@@ -59,6 +60,10 @@ export class CodexEngine {
 
   setToolEnvProvider(fn: (sessionId: string, sessionSeq: number) => Record<string, string>): void {
     this.toolEnvProvider = fn;
+  }
+
+  setNotifier(fn: (payload: SessionNotificationPayload) => void): void {
+    this.notifier = fn;
   }
 
   getRunState(sessionId: string): SessionRunState {
@@ -759,12 +764,13 @@ export class CodexEngine {
       }
 
       const appCfg = this.db.getConfig();
-      if (appCfg.notifyOnComplete && run.notifyOnDone && !run.stopped && Notification.isSupported()) {
+      if (appCfg.notifyOnComplete && run.notifyOnDone && !run.stopped && this.notifier) {
         const preview = finalText.replace(/[#*`]/g, '').trim().slice(0, 90) || '응답이 완료되었습니다.';
-        new Notification({
+        this.notifier({
+          sessionId: session.id,
           title: `Velko (Codex) · #${updated?.seq ?? ''} ${updated?.title ?? ''}`,
           body: preview
-        }).show();
+        });
       }
 
       const nextQueue = this.queues.get(session.id) ?? [];

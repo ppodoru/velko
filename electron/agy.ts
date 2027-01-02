@@ -2,7 +2,7 @@ import { type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline';
-import { app, Notification } from 'electron';
+import { app } from 'electron';
 import type {
   AgyEnvironmentStatus,
   AgyModelInfo,
@@ -18,6 +18,7 @@ import type {
 } from '../shared/types';
 import type { AppDatabase } from './db';
 import type { CodexEngine } from './codex';
+import type { SessionNotificationPayload } from './notifications';
 import { findAgyExecutable, getDefaultWorkspaceDir, getPortablePaths, spawnHidden } from './paths';
 import { buildCronCommandPrompt, buildEffectiveSystemPrompt } from './velkoTools';
 
@@ -57,6 +58,7 @@ export class AgyEngine {
   private loginProc: ChildProcess | null = null;
   private installProc: ChildProcess | null = null;
   private toolEnvProvider: ((sessionId: string, sessionSeq: number) => Record<string, string>) | null = null;
+  private notifier: ((payload: SessionNotificationPayload) => void) | null = null;
   private codexEngine: CodexEngine | null = null;
   private cachedDefaultModel: string | null = null;
 
@@ -72,6 +74,11 @@ export class AgyEngine {
   setToolEnvProvider(fn: (sessionId: string, sessionSeq: number) => Record<string, string>): void {
     this.toolEnvProvider = fn;
     this.codexEngine?.setToolEnvProvider(fn);
+  }
+
+  setNotifier(fn: (payload: SessionNotificationPayload) => void): void {
+    this.notifier = fn;
+    this.codexEngine?.setNotifier(fn);
   }
 
   getRunState(sessionId: string): SessionRunState {
@@ -994,12 +1001,13 @@ export class AgyEngine {
     }
 
     const cfg = this.db.getConfig();
-    if (cfg.notifyOnComplete && turn.notifyOnDone && !turn.stopped && Notification.isSupported()) {
+    if (cfg.notifyOnComplete && turn.notifyOnDone && !turn.stopped && this.notifier) {
       const preview = finalText.replace(/[#*`]/g, '').trim().slice(0, 90) || '응답이 완료되었습니다.';
-      new Notification({
+      this.notifier({
+        sessionId,
         title: `Velko · #${updatedSession?.seq ?? ''} ${updatedSession?.title ?? ''}`,
         body: preview
-      }).show();
+      });
     }
 
     // 대기열이 있으면 바로 다음 메시지 실행, 없으면 idle TTL 타이머 시작

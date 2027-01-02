@@ -272,6 +272,7 @@ export interface StreamEventPayload {
     | 'assistant_delta'
     | 'assistant_done'
     | 'session_updated'
+    | 'focus_session'
     | 'queue_updated'
     | 'error'
     | 'login_log'

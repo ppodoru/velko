@@ -59,6 +59,7 @@ export interface VelkoApi {
   permanentDeleteSession: (id: string) => Promise<void>;
   emptyTrash: () => Promise<void>;
   searchSessions: (query: string) => Promise<SearchHit[]>;
+  setActiveSession: (sessionId: string | null) => Promise<void>;
 
   // Messages & Chat
   listMessages: (sessionId: string) => Promise<ChatMessage[]>;
@@ -152,6 +153,7 @@ const api: VelkoApi = {
   permanentDeleteSession: (id) => ipcRenderer.invoke('session:permanentDelete', id),
   emptyTrash: () => ipcRenderer.invoke('session:emptyTrash'),
   searchSessions: (query) => ipcRenderer.invoke('session:search', query),
+  setActiveSession: (sessionId) => ipcRenderer.invoke('session:setActive', sessionId),
 
   listMessages: (sessionId) => ipcRenderer.invoke('chat:listMessages', sessionId),
   getQueue: (sessionId) => ipcRenderer.invoke('chat:getQueue', sessionId),
