@@ -9,7 +9,7 @@ import { CodexEngine } from './codex';
 import { CronScheduler } from './scheduler';
 import { ToolBridgeServer } from './toolBridge';
 import { PortableUpdater } from './updater';
-import { NotificationManager } from './notifications';
+import { APP_USER_MODEL_ID, NotificationManager } from './notifications';
 import { DEFAULT_SYSTEM_PROMPT } from './velkoTools';
 import { getGitCommitDiff, getGitCommits, getGitStatus, getGitWorkingDiff, listDirectory, readFilePreview } from './fsGit';
 import { getPortablePaths } from './paths';
@@ -543,7 +543,8 @@ function registerIpcHandlers(): void {
     notificationManager?.setActiveSession(sessionId);
   });
   ipcMain.handle('session:permanentDelete', (_e, id: string) => {
-    notificationManager?.dismissForSession(id);
+    const seq = db.getSession(id)?.seq ?? null;
+    notificationManager?.dismissForSession(id, seq);
     engine.stopSession(id);
     const paths = getPortablePaths();
     const attDir = path.join(paths.attachmentsDir, id);
@@ -705,7 +706,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId('com.velko.app');
+    app.setAppUserModelId(APP_USER_MODEL_ID);
     await db.init();
     engine = new AgyEngine(db, broadcast);
     codexEngine = new CodexEngine(db, broadcast);
@@ -715,6 +716,7 @@ if (!gotLock) {
     updater = new PortableUpdater(broadcast);
     notificationManager = new NotificationManager(
       () => mainWindow,
+      (sessionId) => db.getSession(sessionId)?.seq ?? null,
       (sessionId) => {
         if (!mainWindow || mainWindow.isDestroyed()) createWindow();
         if (mainWindow?.isMinimized()) mainWindow.restore();
